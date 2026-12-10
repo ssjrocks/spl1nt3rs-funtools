@@ -49,8 +49,8 @@ hose up again.
 hydrant. Hold E at it with empty hands to take it down.
 
 **Water truck.** Parked next to your van at the start of a mission. Its two valve wheels pump water in
-through the fire hose or empty the tank out of it. Look at the driver's door and press E to drive it with the
-normal movement keys; E gets you out.
+through the fire hose or empty the tank out of it; its pump is one and a half times as strong as the red
+pump. Look at the driver's door and press E to drive it with the normal movement keys; E gets you out.
 
 Buy the hose and the hydrant in the whiteboard shop, then load them into the van in Equipment Selection
 like the game's tools.

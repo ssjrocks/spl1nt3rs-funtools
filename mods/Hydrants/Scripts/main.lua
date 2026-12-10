@@ -845,9 +845,17 @@ local SMA_CLASS = "/Script/Engine.StaticMeshActor"
 local MISSION_CARS = { "BP_MissionCar4_C", "BP_MissionCar3_C", "BP_MissionCar2_C", "BP_MissionCar1_C" }
 local TANK_CAP = 200          -- WaterContent
 local TANK_LITRES = 9000
-local PUMP_RATE = 4.0         -- suction strength (the game's pump: SourceForce 4)
-local OUT_FLOW = 2.6          -- outflow strength that puts back what PUMP_RATE takes (measured)
-local PUMP_GAIN = 0.1 / 0.9   -- WaterContent a second per unit of strength (the vacuum: 0.9 gives 0.1/s)
+-- The truck's pump is 1.5 times a red pump. A running red pump (read 2026-12-10): its intake is a
+-- 50 x 50 x 10 cm source (actor scale 0.05 x 0.05 x 0.1) at Volume 1, Intensity -40 (SourceForce 4 x 10),
+-- 16 cm above the ground; its hose end a 50 x 50 x 1 cm one on the ground at Intensity +12.
+-- A stronger intake of the same size takes no more: in 20 cm of water the 50 cm patch already takes all
+-- that flows to it (-60 drained the same as -40). So the truck's intake is 1 m across at -15, 1.5 times
+-- the pump's area x intensity; measured from the same start, it drained 1.51 times what the pump did.
+-- The hose end adds water, which doesn't saturate: the pump's own shape at 1.5 times its intensity.
+local PUMP = { int_in = -40 * 0.25 * 1.5, int_out = 12 * 1.5, up = 16,   -- up: intake middle above the ground
+    shape = { ["in"] = { X = 0.1, Y = 0.1, Z = 0.1 }, out = { X = 0.05, Y = 0.05, Z = 0.01 } },
+    -- WaterContent a second, in and out: the old intake (1 m at -4, 0.444/s) drained 1.25 times the pump
+    fill = 0.444 * 1.5 / 1.25 }
 local MIN_DEPTH, FULL_DEPTH = 3, 10   -- cm of water at the hose end
 local DRY_STOP = 4            -- s without water at the hose end before the pump stops
 -- The layout in the truck mesh's own frame: X forward, Y right, Z up, origin on the ground under its
@@ -1023,6 +1031,22 @@ local function build_truck(at, yaw)
     for _, a in ipairs(t.parts) do
         if a ~= t.actor then pcall(function() a:K2_AttachToActor(t.actor, FName("None"), 1, 1, 1, false) end) end
     end
+    -- The water's ground is a scene capture from above, and whatever it sees counts as ground: the truck
+    -- left a truck-sized dry block with walls of water wherever it had stood when a capture ran
+    -- (2026-12-10). Hide every part from it; the ground is captured again in truck_tick.
+    local pcls = StaticFindObject("/Script/Engine.PrimitiveComponent")
+    for _, a in ipairs(t.parts) do
+        if valid(a) and valid(pcls) then
+            -- the list's elements are wrappers: get() gives the component
+            for _, e in ipairs(a:K2_GetComponentsByClass(pcls) or {}) do
+                pcall(function()
+                    local c = e:get()
+                    if valid(c) then c:SetHiddenInSceneCapture(true); t.hidden = (t.hidden or 0) + 1 end
+                end)
+            end
+        end
+    end
+    t.recapture = 2   -- seconds until the ground is captured again
     truck = t
     truck_prompts()
     truck_glass()
@@ -1137,12 +1161,13 @@ truck_button_in_focus = function()
     return nil
 end
 
-local function truck_source(p, volume)
+local function truck_source(p, mode)
     local t = truck
-    if valid(t.src) and t.src_volume ~= volume then t.src:K2_DestroyActor(); t.src = nil end
+    if valid(t.src) and t.src_mode ~= mode then t.src:K2_DestroyActor(); t.src = nil end
     if not valid(t.src) then
-        t.src = spawn_source(p, volume)
-        t.src_volume = volume
+        t.src = spawn_source(p, 1.0)
+        t.src_mode = mode
+        if valid(t.src) then t.src:SetActorScale3D(PUMP.shape[mode]) end
     end
     if valid(t.src) then
         local l = t.src:K2_GetActorLocation()
@@ -1220,6 +1245,15 @@ local function truck_tick()
     local now = game_time()
     local dt = (now and t.last_time) and clamp(now - t.last_time, 0, 2) or 0.3
     t.last_time = now
+    if t.recapture then
+        t.recapture = t.recapture - dt
+        if t.recapture <= 0 then
+            t.recapture = nil
+            -- the whole ground, so a dry block left by an earlier version (or a saved game) goes too
+            local d = FindFirstOf("BP_FluxSimulationDomain_C")
+            if valid(d) then pcall(function() d:CaptureGround() end); log(string.format("water ground captured again without the truck (%d parts hidden)", t.hidden or 0)) end
+        end
+    end
     if not t.mode then return end
     local e = hoses[t.h.key]
     if not e then truck_stop("Stopped: the fire hose came off the truck"); return end
@@ -1233,21 +1267,21 @@ local function truck_tick()
         local d = depth_at({ X = f.X, Y = f.Y, Z = f.Z })
         if d == nil then return end
         local k = clamp((d - MIN_DEPTH) / (FULL_DEPTH - MIN_DEPTH), 0, 1)
-        local src = truck_source({ X = f.X, Y = f.Y, Z = f.Z + SOURCE_UP }, -PUMP_RATE)
-        if valid(src) then src.FluxModifierSource.Intensity = d >= MIN_DEPTH and 1 or 0 end
+        local src = truck_source({ X = f.X, Y = f.Y, Z = f.Z + PUMP.up }, "in")
+        if valid(src) then src.FluxModifierSource.Intensity = d >= MIN_DEPTH and PUMP.int_in or 0 end
         if k > 0 then
             t.dry = 0
-            t.content = math.min(TANK_CAP, t.content + PUMP_RATE * PUMP_GAIN * k * dt)
+            t.content = math.min(TANK_CAP, t.content + PUMP.fill * k * dt)
         else
             t.dry = t.dry + dt
             if t.dry >= DRY_STOP then truck_stop("Pump stopped: the hose end isn't in water (it needs about 3 cm)"); return end
         end
     else
         if t.content <= 0 then t.content = 0; truck_stop("The tank is empty"); return end
-        local src = truck_source(e.land, 1.0)
-        if valid(src) then src.FluxModifierSource.Intensity = OUT_FLOW end
+        local src = truck_source({ X = e.land.X, Y = e.land.Y, Z = e.land.Z - SOURCE_UP }, "out")
+        if valid(src) then src.FluxModifierSource.Intensity = PUMP.int_out end
         set_nozzle_water(e, true)
-        t.content = math.max(0, t.content - PUMP_RATE * PUMP_GAIN * dt)
+        t.content = math.max(0, t.content - PUMP.fill * dt)
     end
     truck_prompts()
     truck_glass()
