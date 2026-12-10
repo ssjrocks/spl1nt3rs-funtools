@@ -4,6 +4,8 @@ Fun tools for [DrainSim](https://store.steampowered.com/app/2963800/): open fire
 lay fire hoses, set up your own hydrants, and drive a water truck. They work like the game's own tools:
 bought in the shop, loaded into the van, picked up with E. No extra keys.
 
+![An open fire hydrant flooding the street](docs/hydrant-open.jpg)
+
 ## Install
 
 ### Windows
@@ -40,10 +42,14 @@ General) to `WINEDLLOVERRIDES="dwmapi=n,b" %command%`.
 **Fire hydrants.** Take the wrench to any fire hydrant in a level and press E: hold the left mouse button and
 move right to open it, left to close it. The more it's open, the more water comes out.
 
-**Fire hose** (shop). Carry the coil to a hydrant or the back of the water truck and left-click to attach it.
-Like the pump hose, it finds its own way to where you look (green: it can go there, red: too far or no
-ground); left-click puts the nozzle down. Tap E at the hose end to carry it somewhere else, hold E to roll the
-hose up again.
+**Fire hose** (shop). 90 m of hose. Carry the coil to a hydrant or the back of the water truck and left-click
+to attach it. Like the pump hose, it finds its own way to where you look (green: it can go there, red: too
+far or no ground); left-click puts the nozzle down. Tap E at the hose end to carry it somewhere else, hold E to
+roll the hose up again.
+
+![Laying the fire hose from the water truck: the green line is where it will go](docs/fire-hose.jpg)
+
+![A fire hose laid from a hydrant](docs/hose-from-hydrant.jpg)
 
 **Fire hydrant** (shop). Carry it and left-click the ground to set it up; open it with the wrench like any
 hydrant. Hold E at it with empty hands to take it down.
@@ -51,15 +57,24 @@ hydrant. Hold E at it with empty hands to take it down.
 **Water truck.** Parked next to your van at the start of a mission. Its two valve wheels pump water in
 through the fire hose or empty the tank out of it; its pump is one and a half times as strong as the red
 pump. Look at the driver's door and press E to drive it with the normal movement keys; E gets you out.
+While you drive, the camera is behind the truck (the mouse turns it round the truck). The truck climbs
+kerbs, sandbag walls and steps up to about 1 m; anything higher stops it.
+
+![The water truck emptying its tank through the fire hose](docs/water-truck.jpg)
+
+![Driving the water truck over a sandbag wall](docs/truck-climbing.jpg)
 
 Buy the hose and the hydrant in the whiteboard shop, then load them into the van in Equipment Selection
-like the game's tools.
+like the game's tools. Carried, they show in the tool bar like the game's tools, and you can switch between
+them with the mouse wheel.
+
+![The tool bar: a fire hose coil, the wrench and a fire hydrant](docs/toolbar.png)
 
 ## Good to know
 
 - The mod runs on [UE4SS](https://github.com/UE4SS-RE/RE-UE4SS) (MIT licence), included in the zip:
   `DrainSim\Binaries\Win64\dwmapi.dll` and the `ue4ss` folder.
-- The mod itself is the `Hydrants` folder in `ue4ss\Mods`, and `HydrantTools.pak` (the shop icons) in
+- The mod itself is the `Hydrants` folder in `ue4ss\Mods`, and `HydrantTools.pak` (the shop and tool bar icons) in
   `DrainSim\Content\Paks\LogicMods`.
 - Some antivirus programs distrust `dwmapi.dll` from UE4SS, because it loads code into the game. That's how
   UE4SS mods work.
@@ -70,7 +85,7 @@ like the game's tools.
 ## Building a release
 
 ```bash
-scripts/build-release.sh 1.0.0
+scripts/build-release.sh 1.1.0
 ```
 
 Needs `zip`, `unzip` and `luac` (Ubuntu: `apt install zip unzip lua5.1`) and the UE4SS release zip in

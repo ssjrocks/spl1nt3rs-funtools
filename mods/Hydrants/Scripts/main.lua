@@ -492,13 +492,15 @@ KINDS = {
         key = "FireHose", name = "Fire Hose", buckets = 5, weight = 5,
         mesh = "/Game/ConstructionSite/Meshes/ConstructionSite/SM_Hose01.SM_Hose01",
         icon = "/Game/Mods/HydrantTools/T_Icon_FireHose.T_Icon_FireHose",
-        desc = "30 m of fire hose. Carry it to a fire hydrant, attach it, lay it out and put the nozzle down where the water should go. Open the hydrant with the wrench.",
+        bar_icon = "/Game/Mods/HydrantTools/T_Tool_FireHose.T_Tool_FireHose",
+        desc = "90 m of fire hose. Carry it to a fire hydrant, attach it, lay it out and put the nozzle down where the water should go. Open the hydrant with the wrench.",
         hint = "Fire hose: left-click a fire hydrant to attach it",
     },
     hydrant = {
         key = "FireHydrant", name = "Fire Hydrant", buckets = 5, weight = 12,
         mesh = "/Game/DrainSim/Tools/InflateableBarrier/Meshes/Hydrant/SM_Hydrant_Only.SM_Hydrant_Only",
         icon = "/Game/Mods/HydrantTools/T_Icon_FireHydrant.T_Icon_FireHydrant",
+        bar_icon = "/Game/Mods/HydrantTools/T_Tool_FireHydrant.T_Tool_FireHydrant",
         desc = "A fire hydrant to set up anywhere. Carry it where you need water and left-click the ground. Open it with the wrench, or lead its water away with a fire hose.",
         hint = "Fire hydrant: left-click the ground to set it up",
     },
@@ -511,7 +513,7 @@ local HOSE_CLASS = "/Game/DrainSim/Tools/Pump/BP_HoseSpline.BP_HoseSpline_C"
 local NOZZLE_CLASS = "/Game/DrainSim/Tools/Pump/BP_HoseSource.BP_HoseSource_C"
 local PREVIEW_MAT = "/Game/DrainSim/Tools/Pump/Meshes/M_Placeholder_Inst.M_Placeholder_Inst"
 local HOSE_MPC = "/Game/DrainSim/Tools/Pump/Meshes/MPC_WaterHose.MPC_WaterHose"
-local HOSE_MAX = 3000        -- cm of hose
+local HOSE_MAX = 9000        -- cm of hose (3 x the first 30 m, 2026-12-11)
 local AIM_REACH = 1000       -- cm from the camera to where a hose being laid can end (the pump hose's way)
 local NOZZLE_REACH = 400     -- cm from the camera to where the nozzle can go
 
@@ -656,7 +658,7 @@ local function attach_hose(h)
     if not ok or not valid(hose) then hint("Couldn't attach the hose"); return end
     firehose = { state = "laying", h = h, hose = hose, points = { outlet, first }, last_shape = 0 }
     shape_hose(hose, firehose.points, true)
-    hint("Hose attached. Aim where the water should go (up to 30 m of hose), left-click to put the nozzle down (right-click cancels)", 5)
+    hint("Hose attached. Aim where the water should go (up to 90 m of hose), left-click to put the nozzle down (right-click cancels)", 5)
 end
 
 -- Where the hose end's jet comes down: HOSE_JET out along the nozzle (measured: about 2.2 m).
@@ -747,7 +749,7 @@ local function place_nozzle()
     local fh = firehose
     local finish, pts = fh.finish, fh.pts
     if not fh.ok or not finish then
-        hint(fh.long and "The hose doesn't reach that far (30 m)" or "Aim at the ground where the hose end should go", 2)
+        hint(fh.long and "The hose doesn't reach that far (90 m)" or "Aim at the ground where the hose end should go", 2)
         return
     end
     -- the coil out of the hands first: the hose is laid only if it really left them
@@ -821,7 +823,7 @@ end
 -- at mission start (once the tools are laid out, clear of them). The tank holds 200 of the game's
 -- WaterContent units, 100 loads of the water vacuum (which holds 2.0, in a backpack of about 90 litres).
 --   carrying the fire hose coil, left-click the back of the truck: lay the hose from the tank's outlet
---     valve, as from a hydrant (30 m; the nozzle goes down with left-click, tap E at it to carry it, hold E to roll it up)
+--     valve, as from a hydrant (90 m; the nozzle goes down with left-click, tap E at it to carry it, hold E to roll it up)
 --   E at the left valve wheel on the back of the tank: pump water in through the hose end, which must
 --     lie in water; E again stops it
 --   E at the right valve wheel: empty the tank out of the hose end; E again stops it
@@ -1292,10 +1294,11 @@ end
 -- driver's door if there's room). The game's movement keys drive: forward / back are throttle, brake and
 -- reverse; left / right steer. The game's exe has no vehicle physics, so this is arcade movement done here
 -- every frame (a hook on the player character's ReceiveTick): speed and steering (a bicycle model), the
--- ground felt under the four wheels (height, pitch, roll; kerbs up to 40 cm climbed), and a box swept
--- ahead of the body: anything in the way stops the truck. The player rides hidden in the driver's seat,
--- not walking and not colliding, the view turning with the truck; the movement input still arrives with
--- walking off (tested 2026-12-08). Not while the fire hose is laid from the truck or the hands are full.
+-- ground felt under the four wheels (height, pitch, roll; steps up to 1 m climbed), and a box swept
+-- ahead of the body above its wheels: anything in the way stops the truck. The player rides hidden in the
+-- driver's seat, not walking and not colliding; the view is a camera behind the truck that the mouse turns
+-- round it; the movement input still arrives with walking off (tested 2026-12-08). Not while the fire hose
+-- is laid from the truck or the hands are full.
 ---------------------------------------------------------------------------------------------------
 DV = {   -- driving: settings and state (one local: the main chunk is near Lua's 200-local limit)
     SEAT = { X = 82, Y = -52, Z = 100 },         -- the player's middle in the seat (eyes 175 cm up)
@@ -1303,7 +1306,13 @@ DV = {   -- driving: settings and state (one local: the main chunk is near Lua's
     MAX_FWD = 1100, MAX_REV = 400,               -- cm/s: about 40 and 14 km/h
     ACCEL = 350, REV_ACCEL = 250, BRAKE = 900, COAST = 350,   -- cm/s per second
     WHEELBASE = 380, MAX_STEER = 32, STEER_RATE = 2.5,        -- cm, degrees of lock, full lock per second
-    STEP = 40,                                   -- the highest kerb the wheels climb (cm)
+    STEP = 100,                                  -- the highest step a wheel climbs (cm; 40 up to 1.0.1): 80 cm
+                                                 -- steps on a cambered or sloping street need the extra
+    CLEAR = 30,                                  -- the body's underside above its highest wheel (cm)
+    LOOK = 20,                                   -- the bumpers feel the ground this far ahead of the body (cm)
+    TILT = 35,                                   -- the steepest pitch or roll it drives at (degrees)
+    CAM_DIST = 950, CAM_UP = 220,                -- third-person camera: distance, and the point it looks at
+    CAM_PITCH_MIN = -70, CAM_PITCH_MAX = 20,
     AXLE_X = 230, AXLE_Y = 90,                   -- where the ground is felt, from the middle
     TICK_HOOK = "/Game/Char/BP_Character.BP_Character_C:ReceiveTick",
     hooked = false,
@@ -1322,10 +1331,10 @@ DV.hook_frames = function()
     if not ok then log("drive: no frame hook, driving from the poll loop") end
 end
 
--- Loose things don't stop the truck or lift its wheels: the game's tools (their own collision type, 14)
--- and physics bodies (5). DV.shove pushes tools out of its way (the engine doesn't: moving the truck
+-- Loose things don't stop the truck or lift its wheels: the game's tools (their own collision type, 14),
+-- the power outlets on pumps and generators (15) and physics bodies (5). DV.shove pushes tools out of its way (the engine doesn't: moving the truck
 -- without the teleport flag didn't push a pump, tested 2026-12-08).
-DV.LOOSE = { [5] = true, [14] = true }
+DV.LOOSE = { [5] = true, [14] = true, [15] = true }
 DV.solid = function(cast, ignore)
     for _ = 1, 4 do
         local h = cast()
@@ -1400,6 +1409,22 @@ DV.sweep = function(pc, a, b, half, yaw, ignore)
 end
 
 DV.frame = function(dt)
+    DV.move(dt)
+    DV.camera()
+end
+
+-- Why the truck stopped, in the log (at most every 2 s): for a report of it getting stuck.
+DV.why = function(msg)
+    if tick - (DV.why_at or -1000) > 66 then DV.why_at = tick; log("drive: stopped, " .. msg) end
+end
+
+DV.name = function(h)
+    local n = "?"
+    pcall(function() local c = h.Component:Get(); n = c:GetOwner():GetFName():ToString() .. "." .. c:GetFName():ToString() end)
+    return n
+end
+
+DV.move = function(dt)
     local d, t = drive, truck
     if not d or not t or not valid(t.actor) then return end
     local pc, pawn = pc_pawn()
@@ -1427,26 +1452,62 @@ DV.frame = function(dt)
     local y = math.rad(yaw)
     local c, s = math.cos(y), math.sin(y)
     local nx, ny = d.pos.X + c * v * dt, d.pos.Y + s * v * dt
-    -- the ground under the wheels at the new place
+    -- the ground under the wheels at the new place. w: the ground under each wheel after the last move; a
+    -- wheel climbs at most STEP from there (a step on a hill counts from the hill, not from the middle, and
+    -- not from where a step the body rode up onto had lifted it: that let it climb a wall in two goes)
+    local w = d.wg or { d.pos.Z, d.pos.Z, d.pos.Z, d.pos.Z }
+    local hz = math.max(w[1], w[2], w[3], w[4]) + DV.STEP + 10
     local function feel(lx, ly)
         local x, yy = nx + lx * c - ly * s, ny + lx * s + ly * c
-        local h = DV.line(pc, { X = x, Y = yy, Z = d.pos.Z + DV.STEP + 10 }, { X = x, Y = yy, Z = d.pos.Z - 400 }, d.ignore)
+        local h = DV.line(pc, { X = x, Y = yy, Z = hz }, { X = x, Y = yy, Z = d.pos.Z - 400 }, d.ignore)
         return h and h.ImpactPoint and h.ImpactPoint.Z
     end
-    local fl, fr, bl, br = feel(DV.AXLE_X, -DV.AXLE_Y), feel(DV.AXLE_X, DV.AXLE_Y), feel(-DV.AXLE_X, -DV.AXLE_Y), feel(-DV.AXLE_X, DV.AXLE_Y)
-    local blocked = not (fl and fr and bl and br)   -- no ground: the edge of the world
+    local wh = { feel(DV.AXLE_X, -DV.AXLE_Y), feel(DV.AXLE_X, DV.AXLE_Y), feel(-DV.AXLE_X, -DV.AXLE_Y), feel(-DV.AXLE_X, DV.AXLE_Y) }
+    local blocked = not (wh[1] and wh[2] and wh[3] and wh[4])   -- no ground: the edge of the world
+    if blocked then DV.why("no ground under a wheel") end
     if not blocked then
-        for _, h in ipairs({ fl, fr, bl, br }) do if h > d.pos.Z + DV.STEP then blocked = true end end
+        for i = 1, 4 do
+            if wh[i] > w[i] + DV.STEP then blocked = true; DV.why(string.format("a wheel would climb %.0f cm", wh[i] - w[i])) end
+        end
+    end
+    local top, ground = d.pos.Z, wh
+    if not blocked then
+        -- what's under the body: the highest ground in each quarter of its footprint (reaching LOOK past the
+        -- bumpers). A step there no higher than STEP lifts that corner of the truck, so the body rides up onto
+        -- it before the wheels get there and stays up over it. (A step only the body box found stopped the
+        -- truck: that was "stuck on small bumps".)
+        local hx, hy = (TRUCK_HALF.X + DV.LOOK) / 2, (TRUCK_HALF.Y - 10) / 2
+        local eff = { wh[1], wh[2], wh[3], wh[4] }
+        for k, q in ipairs({ { 1, -1 }, { 1, 1 }, { -1, -1 }, { -1, 1 } }) do   -- the wheels' order
+            local lx, ly = q[1] * hx, q[2] * hy
+            local x, yy = nx + lx * c - ly * s, ny + lx * s + ly * c
+            local h = DV.solid(function()
+                return DV.box_hit(pc, { X = x, Y = yy, Z = hz }, { X = x, Y = yy, Z = d.pos.Z - 400 }, { X = hx, Y = hy, Z = 1 }, yaw, d.ignore)
+            end, d.ignore)
+            if h and (h.Time or 0) > 0 and h.ImpactPoint and h.ImpactPoint.Z <= w[k] + DV.STEP then   -- (Time 0: started inside a wall)
+                eff[k] = math.max(eff[k], h.ImpactPoint.Z - DV.CLEAR + 5)   -- 5: clear of its top
+            end
+        end
+        wh = eff
+        top = math.max(wh[1], wh[2], wh[3], wh[4])
+        local pitch = math.deg(math.atan(((wh[1] + wh[2]) - (wh[3] + wh[4])) / 2, 2 * DV.AXLE_X))
+        local roll = math.deg(math.atan(((wh[2] + wh[4]) - (wh[1] + wh[3])) / 2, 2 * DV.AXLE_Y))
+        if math.abs(pitch) > DV.TILT or math.abs(roll) > DV.TILT then
+            blocked = true; DV.why(string.format("too steep (pitch %.0f, roll %.0f)", pitch, roll))
+        end
     end
     if not blocked then
-        -- the body, from just above kerb height up to 2 m, swept to the new place
-        local z = d.pos.Z + DV.STEP + 10 + 75
+        -- the body, from CLEAR above the highest ground under its wheels and bumpers up to 1.5 m more,
+        -- swept there: a ramp or a step no higher than STEP doesn't stop it
+        local z = top + DV.CLEAR + 75
         local h = DV.sweep(pc, { X = d.pos.X, Y = d.pos.Y, Z = z }, { X = nx, Y = ny, Z = z },
             { X = TRUCK_HALF.X - 5, Y = TRUCK_HALF.Y - 15, Z = 75 }, yaw, d.ignore)
         if h then
-            -- already touching something: moving away from it is allowed
+            -- already touching something (Time 0; UE4SS reads bStartPenetrating as always on): moving away
+            -- from it is allowed
             local n = h.Normal
-            blocked = not (h.bStartPenetrating and n and (nx - d.pos.X) * n.X + (ny - d.pos.Y) * n.Y > 0)
+            blocked = not ((h.Time or 1) <= 0 and n and (nx - d.pos.X) * n.X + (ny - d.pos.Y) * n.Y > 0)
+            if blocked then DV.why("the body hit " .. DV.name(h)) end
         end
     end
     if blocked then
@@ -1454,6 +1515,8 @@ DV.frame = function(dt)
         d.v = 0
         return
     end
+    local fl, fr, bl, br = wh[1], wh[2], wh[3], wh[4]
+    d.wg = ground
     local k = math.min(1, dt * 12)
     d.pos.Z = d.pos.Z + ((fl + fr + bl + br) / 4 - d.pos.Z) * k
     d.pitch = d.pitch + (math.deg(math.atan(((fl + fr) - (bl + br)) / 2, 2 * DV.AXLE_X)) - d.pitch) * k
@@ -1461,11 +1524,47 @@ DV.frame = function(dt)
     t.actor:K2_SetActorLocationAndRotation({ X = nx, Y = ny, Z = d.pos.Z },
         { Pitch = d.pitch, Yaw = yaw, Roll = d.roll }, false, {}, true)
     DV.shove(d, nx, ny, c, s, v)
-    -- the view turns with the truck (the mouse still looks around)
+    -- the view turns with the truck (the mouse still looks around it)
     pc:SetControlRotation({ Pitch = cr.Pitch, Yaw = cr.Yaw + (yaw - d.yaw), Roll = cr.Roll })
     d.pos.X, d.pos.Y, d.yaw, d.v = nx, ny, yaw, v
     t.at = { X = nx, Y = ny, Z = d.pos.Z }
     t.yaw = yaw
+end
+
+-- The third-person view: a camera actor behind the truck along the view's direction (the mouse turns it
+-- round the truck), pulled in when something is between it and the truck.
+DV.camera = function()
+    local d, t = drive, truck
+    if not d or not t or not valid(t.actor) then return end
+    local pc = pc_pawn()
+    if not valid(pc) then return end
+    if not valid(DV.cam) then
+        local cls = StaticFindObject("/Script/Engine.CameraActor")
+        if not valid(cls) then return end
+        local ok, cam = pcall(function() return FindFirstOf("World"):SpawnActor(cls, t.at, { Pitch = 0, Yaw = 0, Roll = 0 }) end)
+        if not ok or not valid(cam) then return end
+        pcall(function() cam.CameraComponent.bConstrainAspectRatio = false end)
+        DV.cam = cam
+    end
+    if not DV.viewing then
+        DV.viewing = true
+        pcall(function() pc:SetViewTargetWithBlend(DV.cam, 0, 0, 0, false) end)
+    end
+    local cr = pc:GetControlRotation()
+    local pitch = cr.Pitch
+    if pitch > 180 then pitch = pitch - 360 end
+    pitch = clamp(pitch, DV.CAM_PITCH_MIN, DV.CAM_PITCH_MAX)
+    local yr, pr = math.rad(cr.Yaw), math.rad(pitch)
+    local fx, fy, fz = math.cos(pr) * math.cos(yr), math.cos(pr) * math.sin(yr), math.sin(pr)
+    local l = t.actor:K2_GetActorLocation()
+    local focus = { X = l.X, Y = l.Y, Z = l.Z + DV.CAM_UP }
+    local at = { X = focus.X - fx * DV.CAM_DIST, Y = focus.Y - fy * DV.CAM_DIST, Z = focus.Z - fz * DV.CAM_DIST }
+    local h = DV.line(pc, focus, at, d.ignore)
+    if h and h.ImpactPoint then
+        local p = h.ImpactPoint
+        at = { X = focus.X + (p.X - focus.X) * 0.9, Y = focus.Y + (p.Y - focus.Y) * 0.9, Z = focus.Z + (p.Z - focus.Z) * 0.9 }
+    end
+    DV.cam:K2_SetActorLocationAndRotation(at, { Pitch = pitch, Yaw = cr.Yaw, Roll = 0 }, false, {}, true)
 end
 
 -- Is there room to stand at ground point g?
@@ -1491,7 +1590,7 @@ DV.enter = function()
     pawn:SetActorHiddenInGame(true)
     pawn:K2_SetActorLocation(truck_point(t, DV.SEAT), false, {}, true)
     pcall(function() pawn:K2_AttachToActor(t.actor, FName("None"), 1, 1, 1, false) end)
-    pc:SetControlRotation({ Pitch = -5, Yaw = t.yaw, Roll = 0 })
+    pc:SetControlRotation({ Pitch = -15, Yaw = t.yaw, Roll = 0 })
     local r = t.actor:K2_GetActorRotation()
     drive = { v = 0, steer = 0, yaw = t.yaw, pos = { X = t.at.X, Y = t.at.Y, Z = t.at.Z },
         pitch = r.Pitch, roll = r.Roll, ignore = ignore }
@@ -1508,6 +1607,10 @@ truck_exit = function()
     drive = nil
     local pc, pawn = pc_pawn()
     if not valid(pawn) then return end
+    if DV.viewing then
+        DV.viewing = false
+        pcall(function() pc:SetViewTargetWithBlend(pawn, 0, 0, 0, false) end)
+    end
     pcall(function() pawn:K2_DetachFromActor(1, 1, 1) end)
     local spot
     if t and valid(t.actor) then
@@ -1561,20 +1664,23 @@ local function load_mesh(path)
     return valid(m) and m or nil
 end
 
-local function load_icon(kind)
-    if kind.icon_obj == nil or (kind.icon_obj and not valid(kind.icon_obj)) then
+-- bar: the dark tool-bar thumbnail instead of the colour shop icon
+local function load_icon(kind, bar)
+    local path, key = kind.icon, "icon_obj"
+    if bar then path, key = kind.bar_icon, "bar_obj" end
+    if kind[key] == nil or (kind[key] and not valid(kind[key])) then
         -- the icons are in the HydrantTools pak; LoadAsset can't load from mod paks (it goes through
         -- the game's asset registry), AssetRegistryHelpers:GetAsset loads by path (as BPModLoaderMod does)
-        local t = StaticFindObject(kind.icon)
+        local t = StaticFindObject(path)
         if not valid(t) then
-            local pkg, name = kind.icon:match("^([^.]+)%.(.+)$")
+            local pkg, name = path:match("^([^.]+)%.(.+)$")
             pcall(function()
                 t = StaticFindObject("/Script/AssetRegistry.Default__AssetRegistryHelpers"):GetAsset({ PackageName = FName(pkg), AssetName = FName(name) })
             end)
         end
-        kind.icon_obj = valid(t) and t or false
+        kind[key] = valid(t) and t or false
     end
-    return kind.icon_obj or nil
+    return kind[key] or nil
 end
 
 local function fix_tool(a, kind)
@@ -1600,7 +1706,7 @@ end
 -- spawns a new one on drop; the engine refuses to destroy that hidden actor, so it is left alone.
 
 local function adopt(a, kind)
-    tools[a:GetAddress()] = { actor = a, kind = kind }
+    tools[a:GetAddress()] = { actor = a, kind = kind, at = tick }
     fix_tool(a, kind)
 end
 
@@ -1623,6 +1729,74 @@ local function held_kind(pawn)
     local n = m:GetFName():ToString()
     for _, k in ipairs(KIND_LIST) do if k.mesh_name == n then return k end end
     return nil
+end
+
+-- The tool bar (WBP_UI's nine WBP_ToolSlot, one per carried tool, shown for a moment on pick-up or a
+-- switch with the mouse wheel). The game knows a slot only by its tool's kind (OverlayState); the mod's
+-- tools are all the Carry kind, which has no picture (t_empty), and the game keeps one carried mesh for
+-- every Carry slot: switching from a hydrant to a hose coil's slot left the hydrant in the hands, and
+-- dropping it made the coil a hydrant (2026-12-11). So the mod remembers which of its tools went into
+-- which slot (when it was picked up), shows its picture there and puts it in the hands on a switch.
+local BAR = { map = {}, since = {} }
+BAR.tick = function(pawn)
+    if not valid(BAR.ui) then BAR.ui, BAR.map, BAR.since = FindFirstOf("WBP_UI_C"), {}, {} end
+    local ui = BAR.ui
+    if not valid(ui) then return end
+    local slots = {}
+    pcall(function() ui.AllToolSlots:ForEach(function(i, e) slots[i] = e:get() end) end)
+    local emptied, gone = 0, nil
+    for i = 1, 9 do
+        local sl = slots[i]
+        if not (valid(sl) and sl.OverlayState == CARRY) then
+            if BAR.since[i] then emptied = emptied + 1 end
+            if BAR.map[i] and i == BAR.cur then gone = BAR.map[i] end   -- left the hands and the inventory
+            BAR.map[i], BAR.since[i] = nil, nil
+        elseif not BAR.since[i] then BAR.since[i] = tick end
+    end
+    if gone and emptied == 1 then BAR.gone = { kind = gone, tick = tick } end   -- (more at once: a reset)
+    -- A Carry tool dropped after a switch to its slot: the game takes it out of the inventory but drops
+    -- nothing (2026-12-11, the coil was gone). If no dropped tool of that kind turned up and it wasn't used
+    -- up (hose attached, hydrant set up), the mod puts one down in front of the player.
+    local g = BAR.gone
+    if g and tick - g.tick >= 8 then
+        BAR.gone = nil
+        local d = pawn.DroppedItem
+        local t = valid(d) and tools[d:GetAddress()]
+        local dropped = t and t.kind == g.kind and t.at and tick - t.at < 40
+        if not dropped and not (BAR.used and tick - BAR.used < 40) then
+            local me, yaw = pawn:K2_GetActorLocation(), pawn:K2_GetActorRotation().Yaw
+            local x, y = me.X + math.cos(math.rad(yaw)) * 90, me.Y + math.sin(math.rad(yaw)) * 90
+            local gr = ground_below(x, y, me.Z)
+            local a = spawn_tool(g.kind, { X = x, Y = y, Z = (gr and gr.Z or me.Z - 90) + 30 }, yaw)
+            log("tool bar: the " .. g.kind.key .. " left the inventory but the game dropped nothing; " .. (a and "put one down" or "putting one down failed"))
+        end
+    end
+    local cur = ui.CurrentToolSlot + 1
+    BAR.cur = cur
+    if pawn.Holding and pawn.OverlayState == CARRY and BAR.since[cur] then
+        local held, want = held_kind(pawn), BAR.map[cur]
+        if want and want ~= held then
+            local m = load_mesh(want.mesh)
+            if m then
+                pawn.CurrentItem = m
+                if valid(pawn.StaticMesh) then pawn.StaticMesh:SetStaticMesh(m) end
+                log("tool bar: slot " .. cur .. " holds the " .. want.key .. "; put it in the hands")
+            end
+        elseif held and not want and tick - BAR.since[cur] < 30 then
+            BAR.map[cur] = held   -- just picked up into this slot
+        end
+    end
+    for i, kind in pairs(BAR.map) do
+        local sl, tex = slots[i], load_icon(kind, true)
+        if valid(sl) and tex and valid(sl.img_Tool) then
+            pcall(function()
+                local r = sl.img_Tool.Brush.ResourceObject
+                if not (valid(r) and r:GetFName():ToString() == tex:GetFName():ToString()) then
+                    sl.img_Tool:SetBrushFromTexture(tex, false)
+                end
+            end)
+        end
+    end
 end
 
 -- The kind's entry in the game's tool map: owned (bought) and selected (loaded into the van).
@@ -1859,6 +2033,7 @@ local function plain_tools()
     return s
 end
 use_up_tool = function(pawn)
+    BAR.used = tick
     local kind = held_kind(pawn)
     local before = pawn.DroppedItem
     before = valid(before) and before:GetAddress() or nil
@@ -1974,6 +2149,7 @@ local function poll()
         end
     else was_down.drop_stuck = nil end
     if session and not pc.Pawn.Repairing then end_session() end
+    BAR.tick(pc.Pawn)
     if tick % 10 == 5 and pc.Pawn.Holding and pc.Pawn.OverlayState == WRENCH and not pc.Pawn.Repairing then valves_near(pc.Pawn) end
     -- E is read directly. The game's own E action still runs too (with the wrench: the valve).
     local e = pc:IsInputKeyDown({ KeyName = K.E.KeyName })
