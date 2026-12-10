@@ -75,3 +75,8 @@ scripts/build-release.sh 1.0.0
 
 Needs `zip`, `unzip` and `luac` (Ubuntu: `apt install zip unzip lua5.1`) and the UE4SS release zip in
 `vendor/` (see the script). It writes the zip, the Linux script and `SHA256SUMS` into `build/`.
+
+## Licence
+
+spl1nt3rs funtools is MIT licensed (see `LICENSE`). The zip also contains UE4SS, which has its own MIT
+licence (`DrainSim\Binaries\Win64\ue4ss\LICENSE`). DrainSim belongs to its developers; this is a fan mod.
