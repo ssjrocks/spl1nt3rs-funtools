@@ -8,12 +8,17 @@ bought in the shop, loaded into the van, picked up with E. No extra keys.
 
 ### Windows
 
-1. Download **[spl1nt3rs-funtools-setup.exe](https://github.com/ssjrocks/spl1nt3rs-funtools/releases/latest/download/spl1nt3rs-funtools-setup.exe)** and open it.
-2. Windows may say "Windows protected your PC" (the installer isn't signed): click **More info**, then
-   **Run anyway**. Click **Yes** when Windows asks to allow changes.
-3. That's it. The installer finds DrainSim through Steam by itself and offers to start the game.
+1. Download **[spl1nt3rs-funtools.zip](https://github.com/ssjrocks/spl1nt3rs-funtools/releases/latest/download/spl1nt3rs-funtools.zip)**.
+2. In Steam, right-click DrainSim > Manage > **Browse local files**. A folder opens with `DrainSim.exe` in it.
+3. Right-click the zip > **Extract All...** > **Browse...**, pick that folder, then **Extract**.
+   (Or open the zip and drag its `DrainSim` folder into that folder.)
+4. Start the game. That's it.
 
-To remove it: Windows Settings > Apps > **spl1nt3rs funtools** > Uninstall.
+If Windows asks to replace files, you already have UE4SS from another mod: skip those files.
+
+To remove it: delete `DrainSim\Binaries\Win64\ue4ss\Mods\Hydrants` and
+`DrainSim\Content\Paks\LogicMods\HydrantTools.pak` in the game folder (and `DrainSim\Binaries\Win64\dwmapi.dll`
+and the `ue4ss` folder next to it, if no other mod uses them).
 
 ### Linux and Steam Deck
 
@@ -23,15 +28,12 @@ Open a terminal (Steam Deck: Desktop Mode, then Konsole), paste this and press E
 curl -fsSL https://github.com/ssjrocks/spl1nt3rs-funtools/releases/latest/download/install-linux.sh | bash
 ```
 
-It finds DrainSim in your Steam libraries (normal, Flatpak or snap Steam) and sets Proton up to load the mod,
-so no launch options are needed. If you've never started DrainSim, start it once first, quit, and run the
-command again. To remove it, run the same command with `-s -- --uninstall` after `bash`.
+It finds DrainSim in your Steam libraries (normal, Flatpak or snap Steam), puts the files in and sets Proton
+up to load the mod, so no launch options are needed. If you've never started DrainSim, start it once first,
+quit, and run the command again. To remove it, run the same command with `-s -- --uninstall` after `bash`.
 
-### By hand
-
-Download [spl1nt3rs-funtools.zip](https://github.com/ssjrocks/spl1nt3rs-funtools/releases/latest/download/spl1nt3rs-funtools.zip)
-and follow `INSTALL.txt` inside: copy its `DrainSim` folder into the game's folder (Steam: right-click
-DrainSim > Manage > Browse local files).
+Or extract the zip as on Windows and set DrainSim's launch options in Steam (right-click > Properties >
+General) to `WINEDLLOVERRIDES="dwmapi=n,b" %command%`.
 
 ## What's in it
 
@@ -55,16 +57,15 @@ like the game's tools.
 
 ## Good to know
 
-- The mod runs on [UE4SS](https://github.com/UE4SS-RE/RE-UE4SS) (MIT licence), which the installers put in
-  `DrainSim\Binaries\Win64` (`dwmapi.dll` and the `ue4ss` folder). If you already have UE4SS for another mod,
-  it's kept as it is, and uninstalling funtools leaves it there.
+- The mod runs on [UE4SS](https://github.com/UE4SS-RE/RE-UE4SS) (MIT licence), included in the zip:
+  `DrainSim\Binaries\Win64\dwmapi.dll` and the `ue4ss` folder.
 - The mod itself is the `Hydrants` folder in `ue4ss\Mods`, and `HydrantTools.pak` (the shop icons) in
   `DrainSim\Content\Paks\LogicMods`.
 - Some antivirus programs distrust `dwmapi.dll` from UE4SS, because it loads code into the game. That's how
   UE4SS mods work.
 - A DrainSim update can break the mod until it's updated here. Something wrong? Look at
   `DrainSim\Binaries\Win64\ue4ss\UE4SS.log` (lines with `[Hydrants]`) and open an issue with it.
-- Steam's "Verify integrity of game files" doesn't remove the mod; uninstall it as above.
+- Steam's "Verify integrity of game files" doesn't remove the mod; delete it as above.
 
 ## Building a release
 
@@ -72,6 +73,5 @@ like the game's tools.
 scripts/build-release.sh 1.0.0
 ```
 
-Needs `zip`, `unzip`, `luac` and `makensis` (Ubuntu: `apt install zip unzip lua5.1 nsis`) and the UE4SS
-release zip in `vendor/` (see the script). It writes the zip, the Windows installer, the Linux script and
-`SHA256SUMS` into `build/`.
+Needs `zip`, `unzip` and `luac` (Ubuntu: `apt install zip unzip lua5.1`) and the UE4SS release zip in
+`vendor/` (see the script). It writes the zip, the Linux script and `SHA256SUMS` into `build/`.

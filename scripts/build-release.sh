@@ -1,7 +1,7 @@
 #!/bin/bash
 # Build a release: scripts/build-release.sh VERSION
-# Makes, in build/: spl1nt3rs-funtools.zip (manual install), spl1nt3rs-funtools-setup.exe (Windows),
-# install-linux.sh (Linux / Steam Deck) and SHA256SUMS. Needs zip and makensis (apt install zip nsis).
+# Makes, in build/: spl1nt3rs-funtools.zip (only a DrainSim folder: extracted into the game folder it's ready
+# to go), install-linux.sh (Linux / Steam Deck) and SHA256SUMS. Needs zip, unzip and luac.
 # UE4SS comes from vendor/ (not in git: the UE4SS experimental build v4.0.0-29-g235d248e release zip from
 # https://github.com/UE4SS-RE/RE-UE4SS/releases), checked against its SHA-256 below.
 set -euo pipefail
@@ -22,11 +22,9 @@ unzip -q "$UE4SS_ZIP" -d "$W"
 mkdir -p "$W/ue4ss/Mods/Hydrants"
 cp -r "$ROOT/mods/Hydrants/Scripts" "$ROOT/mods/Hydrants/enabled.txt" "$W/ue4ss/Mods/Hydrants/"
 cp "$ROOT/paks/HydrantTools.pak" "$STAGE/DrainSim/Content/Paks/LogicMods/"
-cp "$ROOT/installer/install-linux.sh" "$STAGE/"
-sed "s/@VERSION@/$VERSION/g" "$ROOT/installer/INSTALL.txt" > "$STAGE/INSTALL.txt"
+sed "s/@VERSION@/$VERSION/g" "$ROOT/installer/README.txt" > "$W/ue4ss/Mods/Hydrants/README.txt"
 
-(cd "$STAGE" && zip -qr -X "$OUT/spl1nt3rs-funtools.zip" DrainSim INSTALL.txt install-linux.sh)
-makensis -V2 -DVERSION="$VERSION" -DSTAGE="$STAGE" -DOUTFILE="$OUT/spl1nt3rs-funtools-setup.exe" "$ROOT/installer/funtools.nsi"
+(cd "$STAGE" && zip -qr -X "$OUT/spl1nt3rs-funtools.zip" DrainSim)
 cp "$ROOT/installer/install-linux.sh" "$OUT/"
-(cd "$OUT" && sha256sum spl1nt3rs-funtools.zip spl1nt3rs-funtools-setup.exe install-linux.sh > SHA256SUMS)
+(cd "$OUT" && sha256sum spl1nt3rs-funtools.zip install-linux.sh > SHA256SUMS)
 ls -la "$OUT"
