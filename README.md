@@ -4,7 +4,7 @@ Fun tools for [DrainSim](https://store.steampowered.com/app/2963800/): open fire
 lay fire hoses, set up your own hydrants, and drive a water truck. They work like the game's own tools:
 bought in the shop, loaded into the van, picked up with E. No extra keys.
 
-![An open fire hydrant flooding the street](docs/hydrant-open.jpg)
+![A fire hose from a hydrant flooding the street](docs/hydrant-open.jpg)
 
 ## Install
 
@@ -40,12 +40,15 @@ General) to `WINEDLLOVERRIDES="dwmapi=n,b" %command%`.
 ## What's in it
 
 **Fire hydrants.** Take the wrench to any fire hydrant in a level and press E: hold the left mouse button and
-move right to open it, left to close it. The more it's open, the more water comes out.
+move right to open it, left to close it. The prompt shows how far it's open, in whole percent, and it stays
+that way when you let go. Fully open, a hydrant lets out as much water as the water truck empties.
+
+![Opening a fire hydrant with the wrench](docs/hydrant-wrench.jpg)
 
 **Fire hose** (shop). 90 m of hose. Carry the coil to a hydrant or the back of the water truck and left-click
 to attach it. Like the pump hose, it finds its own way to where you look (green: it can go there, red: too
-far or no ground); left-click puts the nozzle down. Tap E at the hose end to carry it somewhere else, hold E to
-roll the hose up again.
+far or no ground); left-click puts the nozzle down. The water comes out at the hose end. Tap E at the hose end
+to carry it somewhere else, hold E to roll the hose up again.
 
 ![Laying the fire hose from the water truck: the green line is where it will go](docs/fire-hose.jpg)
 
@@ -56,11 +59,18 @@ hydrant. Hold E at it with empty hands to take it down.
 
 **Water truck.** Parked next to your van at the start of a mission. Its two valve wheels pump water in
 through the fire hose or empty the tank out of it; its pump is one and a half times as strong as the red
-pump. Look at the driver's door and press E to drive it with the normal movement keys; E gets you out.
-While you drive, the camera is behind the truck (the mouse turns it round the truck). The truck climbs
-kerbs, sandbag walls and steps up to about 1 m; anything higher stops it.
+pump. The sight glass between the wheels shows how full the tank is.
 
-![The water truck emptying its tank through the fire hose](docs/water-truck.jpg)
+![The water truck parked next to the van](docs/water-truck.jpg)
+
+![The valve wheels and the sight glass on the back of the tank](docs/truck-valves.jpg)
+
+![The water truck emptying its tank through the fire hose](docs/truck-emptying.jpg)
+
+Look at the driver's door and press E to drive it with the normal movement keys; E gets you out. The
+wheels roll as it goes and the front ones steer. While you drive, the camera is behind the truck (the mouse
+turns it round the truck). The truck climbs kerbs, sandbag walls and steps up to about 1 m; anything higher
+stops it.
 
 ![Driving the water truck over a sandbag wall](docs/truck-climbing.jpg)
 
@@ -85,7 +95,7 @@ them with the mouse wheel.
 ## Building a release
 
 ```bash
-scripts/build-release.sh 1.1.0
+scripts/build-release.sh 1.2.0
 ```
 
 Needs `zip`, `unzip` and `luac` (Ubuntu: `apt install zip unzip lua5.1`) and the UE4SS release zip in

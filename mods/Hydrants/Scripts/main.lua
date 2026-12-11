@@ -34,13 +34,13 @@ local OUTLET_OUT = 30         -- cm from the hydrant's middle toward the player
 local OUTLET_Z = 50           -- cm above the hydrant's base
 local JET_REACH = 280         -- cm from the pipe to where its jet lands (measured: 2.8 m from 45 cm up)
 -- The source component is 10 m x 10 m x 1 m (relative scale 1000 x 1000 x 100), so the actor scale is
--- a fraction: 0.1 makes a 1 m patch, like the game's own leaking pipes.
-local SOURCE_SIZE = 0.1       -- source actor scale, XY
-local SOURCE_HEIGHT = 0.5     -- source actor scale, Z (50 cm)
-local SOURCE_UP = 25          -- source middle above the ground
--- Full flow. 0.05 over a 1.5 m patch measured about 17 l/s (3.5 cm/min over 30 m2); the same per area on
--- 1 m would be 0.1125, and three times that is 0.34 (a level pipe's leak is 1.35).
-local MAX_FLOW = 0.34
+-- a fraction. A hydrant's source has the water truck's hose-end shape (a 50 x 50 x 1 cm patch on the
+-- ground: PUMP.shape.out) and, fully open, its intensity, so it lets out as much as the truck empties
+-- (asked for 2026-12-11; up to 1.1.1 it was a 1 m patch at 0.34, a thirteenth of that).
+local SOURCE_SIZE = 0.05      -- source actor scale, XY
+local SOURCE_HEIGHT = 0.01    -- source actor scale, Z
+local SOURCE_UP = 25          -- landing points are this far above the ground (the source goes on the ground)
+local MAX_FLOW = 12 * 1.5     -- = PUMP.int_out
 local VIS_MAX = 0.95          -- jet strength (the pipe's VolumeMultiplier) when fully open
 local STROKE = 60             -- degrees the wrench turns in one stroke (the game's ToolMaxRotation)
 local FULL_TURN = 240         -- degrees of wrench turning from closed to fully open (four strokes)
@@ -48,7 +48,7 @@ local DEG_PER_UNIT = 3.0      -- wrench degrees per unit of the game's mouse del
 
 local hyd = {}        -- key -> { h =, f = pipe actor, ui = its interactable component, src = source, o = 0..1, land = }
 local by_addr = {}    -- pipe actor address -> hyd entry
-local session = nil   -- the wrench on a hydrant: { st =, down =, base =, stroke =, shown = }
+local session = nil   -- the wrench on a hydrant: { st =, down =, base =, stroke =, raw = }
 local in_adjust = false
 local placed = {}     -- hydrant actors set up from the fire hydrant tool
 local hoses = {}      -- fire hoses attached to hydrants: key -> { hose =, nozzle =, finish =, h = }
@@ -186,21 +186,32 @@ local function load_class(path)
     return valid(c) and c or nil
 end
 
--- The hose end's jet, its splash where it lands and their sounds (the splash and sounds kept playing
--- on a closed hydrant when only the jet was switched off).
+-- The hose end's effects (the game's BP_HoseSource: its jet, splash and sounds; they kept playing on a
+-- closed hydrant when only the jet was switched off). BP_HoseSource is a copy of the game's leaking pipe:
+-- its jet's strength is set the pipe's way (Length, then f_AdjustOutput), which the game's pump does and
+-- up to 1.1.1 the mod didn't, so the jet ran at 0. strength: the opening (1 for the truck).
 local NOZZLE_FX = { "Water", "NS_WaterImpact", "MS_FountainImpact", "MS_WaterDroplets", "MS_FountainSource" }
-local function set_nozzle_water(entry, on)
+local function set_nozzle_water(entry, on, strength)
     if not entry or not valid(entry.nozzle) then return end
-    if entry.water_on == on then return end
-    entry.water_on = on
-    for _, n in ipairs(NOZZLE_FX) do
-        pcall(function()
-            local c = entry.nozzle[n]
-            if not valid(c) then return end
-            if on then c:SetVisibility(true, true); c:Activate(true)
-            else c:Deactivate(); c:SetVisibility(false, true) end
-        end)
+    if entry.water_on ~= on then
+        entry.water_on = on
+        for _, n in ipairs(NOZZLE_FX) do
+            pcall(function()
+                local c = entry.nozzle[n]
+                if not valid(c) then return end
+                if on then c:SetVisibility(true, true); c:Activate(true)
+                else c:Deactivate(); c:SetVisibility(false, true) end
+            end)
+        end
     end
+    local vis = on and clamp(strength or 1, 0, 1) * VIS_MAX or 0
+    if entry.jet_vis == vis then return end
+    entry.jet_vis = vis
+    local n = entry.nozzle
+    pcall(function()
+        n.Length = (vis + 0.05) * n.MaxLength
+        n:f_AdjustOutput(vis)
+    end)
 end
 
 -- Where the water goes: the hose's landing point if a fire hose is attached, else where the jet lands.
@@ -225,14 +236,15 @@ local function show(st, inside)
         end
     end
     local e = hoses[st.h.key]
-    set_nozzle_water(e, st.o > 0)
+    set_nozzle_water(e, st.o > 0, st.o)
     if st.o > 0 and not valid(st.src) then
         local p = water_point(st)
-        if p then st.src = spawn_source(p) end
+        if p then st.src = spawn_source({ X = p.X, Y = p.Y, Z = p.Z - SOURCE_UP }) end
     end
     if valid(st.src) then
         local p = water_point(st)
         if p then
+            p = { X = p.X, Y = p.Y, Z = p.Z - SOURCE_UP }
             local l = st.src:K2_GetActorLocation()
             if math.abs(l.X - p.X) + math.abs(l.Y - p.Y) + math.abs(l.Z - p.Z) > 5 then
                 st.src:K2_SetActorLocation(p, false, {}, true)
@@ -291,15 +303,26 @@ local function retitle(f, st)
     w[UI_DESC] = FText("Hold Primary, then move\nright to open, left to close")
 end
 
--- Each frame of the wrench on a hydrant's pipe (and after the script's own calls, which in_adjust skips).
+-- The end of a stroke: the wrench goes back for the next one. The game calls f_AdjustOutput only while
+-- the button is held, so the poll sees the release (up to 1.1.1 only the hook looked, never saw it, and
+-- the wrench kept the last stroke's turn: each stroke started further round).
 local LMB_KEY = { KeyName = FName("LeftMouseButton") }
+local function wrench_release(s, pawn)
+    s.down = false
+    local w = valid(pawn) and pawn.Wrench or nil
+    if s.base and valid(w) then w:K2_SetActorRotation(s.base, false) end
+end
+
+-- Each frame of the wrench on a hydrant's pipe (and after the script's own calls, which in_adjust skips).
+-- The opening goes in whole percents, so the prompt shows exactly what is set (up to 1.1.1 the prompt
+-- moved in 5 % steps and a hydrant left at "2 %" could really be 0.4 %, shown as 0 % afterwards).
 local function on_adjust(f)
     if in_adjust or not valid(f) then return end
     local st = by_addr[f:GetAddress()]
     if not st then return end
     local pc, pawn = pc_pawn()
     if not valid(pawn) or not pawn.Repairing then return end
-    if not session or session.st ~= st then session = { st = st, down = false, shown = -1 } end
+    if not session or session.st ~= st then session = { st = st, down = false } end
     local s = session
     local w = pawn.Wrench
     if pc:IsInputKeyDown(LMB_KEY) then
@@ -307,16 +330,16 @@ local function on_adjust(f)
         pc:GetInputMouseDelta(x, y)
         local dx = x.DeltaX or 0
         if not s.down then
-            s.down, s.stroke = true, 0
+            s.down, s.stroke, s.raw = true, 0, st.o
             s.base = valid(w) and w:K2_GetActorRotation() or nil
         end
         local want = clamp(s.stroke + dx * DEG_PER_UNIT, -STROKE, STROKE)
-        local o = clamp(st.o + (want - s.stroke) / FULL_TURN, 0, 1)
-        s.stroke = s.stroke + (o - st.o) * FULL_TURN
-        st.o = o
-        local step = math.floor(o * 20 + 0.5)   -- every 5 %
-        if step ~= s.shown then
-            s.shown = step
+        local raw = clamp(s.raw + (want - s.stroke) / FULL_TURN, 0, 1)
+        s.stroke = s.stroke + (raw - s.raw) * FULL_TURN
+        s.raw = raw
+        local o = math.floor(raw * 100 + 0.5) / 100
+        if o ~= st.o then
+            st.o = o
             update_title(st)
         end
         -- opening turns the wrench the other way from the game's closing stroke (which adds yaw)
@@ -324,8 +347,7 @@ local function on_adjust(f)
             w:K2_SetActorRotation({ Pitch = s.base.Pitch, Yaw = s.base.Yaw - s.stroke, Roll = s.base.Roll }, false)
         end
     elseif s.down then
-        s.down = false
-        if s.base and valid(w) then w:K2_SetActorRotation(s.base, false) end   -- the wrench goes back for the next stroke
+        wrench_release(s, pawn)
     end
     show(st, true)
 end
@@ -391,7 +413,7 @@ end
 local function end_session()
     local st = session.st
     session = nil
-    update_title(st)   -- during the turn it only follows in 5 % steps
+    update_title(st)
     if st.o <= 0 then hint("Hydrant closed", 2)
     else hint(string.format("Hydrant %d%% open", math.floor(st.o * 100 + 0.5)), 2) end
 end
@@ -580,7 +602,11 @@ end
 
 -- Lay the hose along pts. Each call rebuilds the hose meshes; preview = placement look, no collision
 -- (so the player doesn't trip on it and the game doesn't offer to "repair" it).
+-- The hose draws at most MaxDistance + 2 one-metre meshes; the game's own is 12, so up to 1.1.1 a fire hose
+-- was drawn only its first 14 m, whatever its length (measured 2026-12-11: 14 meshes on a 60 m route,
+-- 60 with 100).
 local function shape_hose(hose, pts, preview)
+    pcall(function() hose.MaxDistance = math.ceil(HOSE_MAX / 100) + 10 end)
     hose:AddSplinePoint(pts)
     local mat = preview and StaticFindObject(PREVIEW_MAT) or nil
     hose.SplineMeshes:ForEach(function(_, e)
@@ -661,8 +687,10 @@ local function attach_hose(h)
     hint("Hose attached. Aim where the water should go (up to 90 m of hose), left-click to put the nozzle down (right-click cancels)", 5)
 end
 
--- Where the hose end's jet comes down: HOSE_JET out along the nozzle (measured: about 2.2 m).
-local HOSE_JET = 220
+-- Where a hose end's water comes up: HOSE_JET out along it, just past its tip. Up to 1.1.1 it was where
+-- its jet lands (2.2 m out), but in water or on a slope the jet can't be seen, and the water came up well
+-- ahead of a hose end that showed nothing (reported 2026-12-11).
+local HOSE_JET = 40
 
 local function nozzle_landing(at, yaw, noz)
     local y = math.rad(yaw)
@@ -1004,6 +1032,19 @@ local function build_truck(at, yaw)
     local function keep(a) if a then t.parts[#t.parts + 1] = a end; return a end
     t.actor = keep(mesh_actor(TRUCK_MESH, at, rot, nil, true))
     if not t.actor then return nil end
+    -- Wheels that roll and steer (2026-12-11): the body's own (its material slot 5) are drawn with an
+    -- invisible material and the pack's separate wheel mesh goes on each hub; DV.wheels turns them.
+    -- Both assets or neither, so the truck never has no wheels or two sets.
+    local wm, inv = load_asset(DV.WHEEL_MESH), load_asset(DV.NO_WHEEL_MAT)
+    t.wheels = {}
+    if wm and inv then
+        pcall(function() t.actor.StaticMeshComponent:SetMaterial(DV.WHEEL_SLOT, inv) end)
+        for _, w in ipairs(DV.WHEELS) do
+            local a = keep(mesh_actor(DV.WHEEL_MESH, truck_point(t, { X = w.X, Y = w.Y, Z = DV.HUB_Z }),
+                { Pitch = 0, Yaw = yaw + (w.Y < 0 and 180 or 0), Roll = 0 }, nil, false))
+            if a then t.wheels[#t.wheels + 1] = { a = a, front = w.X > 0, flip = w.Y < 0 } end
+        end
+    else log("truck: the separate wheels weren't found; it keeps its own") end
     keep(mesh_actor(TANK_MESH, truck_point(t, TANK_AT), rot, TANK_SCALE, true))
     -- sight glass: a pale tube with the blue water column in front of it
     local tube = keep(mesh_actor(CUBE_MESH, truck_point(t, { X = TANK_BACK - 3, Y = 0, Z = GLASS_Z0 + GLASS_H / 2 }), rot,
@@ -1314,6 +1355,13 @@ DV = {   -- driving: settings and state (one local: the main chunk is near Lua's
     CAM_DIST = 950, CAM_UP = 220,                -- third-person camera: distance, and the point it looks at
     CAM_PITCH_MIN = -70, CAM_PITCH_MAX = 20,
     AXLE_X = 230, AXLE_Y = 90,                   -- where the ground is felt, from the middle
+    -- the wheels: SM_Pickup_2_Wheel (75 cm across, its middle at its origin, the axle along its Y) on the
+    -- hubs of SM_Pickup_2's own wheels, fitted by eye in side views (2026-12-11)
+    WHEEL_MESH = "/Game/Commercial_Vehicles_Pack/Meshes/Pickup_2_Parts/SM_Pickup_2_Wheel.SM_Pickup_2_Wheel",
+    NO_WHEEL_MAT = "/Game/DrainSim/Tools/Power/M_Invisible_NoGlow.M_Invisible_NoGlow",
+    WHEEL_SLOT = 5,                              -- SM_Pickup_2's M_Pickup_2_Wheel slot
+    WHEELS = { { X = 194, Y = -109 }, { X = 194, Y = 109 }, { X = -175, Y = -109 }, { X = -175, Y = 109 } },
+    HUB_Z = 37, WHEEL_R = 37.5,
     TICK_HOOK = "/Game/Char/BP_Character.BP_Character_C:ReceiveTick",
     hooked = false,
     seen = 0,                                    -- poll tick of the last frame the hook drove
@@ -1410,6 +1458,7 @@ end
 
 DV.frame = function(dt)
     DV.move(dt)
+    DV.wheels(dt)
     DV.camera()
 end
 
@@ -1529,6 +1578,27 @@ DV.move = function(dt)
     d.pos.X, d.pos.Y, d.yaw, d.v = nx, ny, yaw, v
     t.at = { X = nx, Y = ny, Z = d.pos.Z }
     t.yaw = yaw
+end
+
+-- Roll the wheels by the distance driven and turn the front pair with the steering (the lock DV.move uses).
+-- Relative to the chassis: pitch rolls a wheel round its axle, then yaw steers it.
+DV.wheels = function(dt)
+    local d, t = drive, truck
+    if not d or not t or not t.wheels or #t.wheels == 0 then return end
+    dt = clamp(dt or 0, 0, 0.1)
+    d.spin = ((d.spin or 0) + math.deg(d.v * dt / DV.WHEEL_R)) % 360
+    local lock = DV.MAX_STEER * (1 - 0.5 * math.min(1, math.abs(d.v) / DV.MAX_FWD))
+    local steer = d.steer * lock
+    if d.wheel_pose and math.abs(d.wheel_pose[1] - d.spin) < 0.01 and math.abs(d.wheel_pose[2] - steer) < 0.01 then return end
+    d.wheel_pose = { d.spin, steer }
+    for _, w in ipairs(t.wheels) do
+        if valid(w.a) then
+            -- forward, a wheel's top goes forward: a nose-down pitch on the right side; the left side's
+            -- wheels face the other way
+            w.a:K2_SetActorRelativeRotation({ Pitch = w.flip and d.spin or -d.spin,
+                Yaw = (w.flip and 180 or 0) + (w.front and steer or 0), Roll = 0 }, false, {}, true)
+        end
+    end
 end
 
 -- The third-person view: a camera actor behind the truck along the view's direction (the mouse turns it
@@ -2165,6 +2235,7 @@ local function poll()
             was_down.drop_stuck = nil
         end
     else was_down.drop_stuck = nil end
+    if session and session.down and not pc:IsInputKeyDown(LMB_KEY) then wrench_release(session, pc.Pawn) end
     if session and not pc.Pawn.Repairing then end_session() end
     BAR.tick(pc.Pawn)
     BAR.ungrab(pc.Pawn)
