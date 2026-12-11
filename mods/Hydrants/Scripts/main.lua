@@ -1799,6 +1799,23 @@ BAR.tick = function(pawn)
     end
 end
 
+-- Picking up a Carry tool (the mod's coil and hydrant; none of the game's own tools use that pose)
+-- turns on the arms' two-hand grab (the anim instance's Grabbing), and the game never turns it off: it
+-- stayed on with a generator or pump in the hands, whose grab rotations then follow the item that hangs
+-- from the hand, so the item spun round the hand at about 900 degrees a second (2026-12-11, reproduced:
+-- coil, rake, power cord, generator; switching Grabbing off stopped it at once). So it goes off as soon
+-- as the hands hold anything else.
+BAR.ungrab = function(pawn)
+    if pawn.Holding and pawn.OverlayState == CARRY then return end
+    local mesh = pawn.Mesh
+    if not valid(mesh) then return end
+    local ai = mesh:GetAnimInstance()
+    if valid(ai) and ai.Grabbing then
+        ai.Grabbing = false
+        log("hands: the Carry grip was still on (overlay " .. tostring(pawn.OverlayState) .. "); switched it off")
+    end
+end
+
 -- The kind's entry in the game's tool map: owned (bought) and selected (loaded into the van).
 local function tool_counts(kind)
     local gi = FindFirstOf("GameInstance")
@@ -2150,6 +2167,7 @@ local function poll()
     else was_down.drop_stuck = nil end
     if session and not pc.Pawn.Repairing then end_session() end
     BAR.tick(pc.Pawn)
+    BAR.ungrab(pc.Pawn)
     if tick % 10 == 5 and pc.Pawn.Holding and pc.Pawn.OverlayState == WRENCH and not pc.Pawn.Repairing then valves_near(pc.Pawn) end
     -- E is read directly. The game's own E action still runs too (with the wrench: the valve).
     local e = pc:IsInputKeyDown({ KeyName = K.E.KeyName })
